@@ -6,6 +6,83 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.2.6] — 2026-07-12
+
+Follow-up hardening release. A deep re-audit (five independent review passes:
+diff-focused security review, full-workspace clippy, backdoor pattern hunt,
+supply-chain audit, adversarial invariant checking) found and closed two real
+bugs — one of them a functional break, one a security weakening — plus five
+smaller robustness issues, with zero backdoors or new vulnerabilities found.
+
+### Fixed
+
+- **Extension search/autofill was broken on Windows**: `pipe_server.rs` read
+  the vault via a raw `state.vault.lock()`, bypassing `lock_vault_for_use()`.
+  On Windows, vault keys are DPAPI-encrypted (`CryptProtectMemory`) between
+  Tauri commands; the raw lock left them encrypted, so every decrypt on the
+  extension's IPC path (`status`, `search`, `get_credentials`) failed. The
+  desktop UI was unaffected (it always used the correct guard) — only the
+  browser extension was silently broken.
+- **Ed25519 signature verification could be bypassed after key pinning**:
+  `native.ts` returned early on any unsigned response (`if (!response.signature)
+  return;`) before checking whether a signing key was even pinned yet. An
+  attacker controlling the local IPC pipe (pipe-squatting) could send an
+  unsigned, forged `success` response with fabricated credentials and it would
+  be silently accepted. Now: once the desktop's public key is TOFU-pinned, any
+  `success:true` response *must* carry a valid signature or is rejected;
+  unsigned `error` responses (which carry no data) are still allowed through.
+
+### Security
+
+- **TOTP brute-force lockout is now shared across connections**: the 5-strikes
+  counter was a per-connection local (`u8`), instantly reset by disconnecting
+  and reconnecting the pipe/socket. Moved to `AppState` (`AtomicU32` +
+  `AtomicU64` lockout timestamp) so the counter survives reconnects; a 30-second
+  lockout kicks in after 5 consecutive wrong codes, surfaced to the extension
+  UI as a new `TotpLockedOut` error.
+- **Unix IPC socket moved off `/tmp`**: now prefers `$XDG_RUNTIME_DIR`
+  (a 0700, per-session directory no other local user can even list), falling
+  back to a per-UID path in `/tmp` only when that variable is unset. Removes
+  the pre-planting/TOCTOU window a fixed, world-visible `/tmp/vaultpass.sock`
+  path had. `native-host` updated to resolve the identical path (the two are
+  separate processes and must agree).
+- **Panic on non-ASCII card numbers / SSH key comments**: `subtitle_for()` in
+  `commands.rs` sliced the last-4-digits and SSH comment truncation by *byte*
+  index, which panics if a multi-byte UTF-8 character sits on the cut
+  boundary. Switched to char-based slicing.
+- **`item_type` in extension search results now uses the canonical string**
+  (`"ssh_key"`) instead of `format!("{:?}", ...).to_lowercase()` (`"sshkey"`).
+- **"Zero network" claims corrected**: README, FAQ, the in-app About screen,
+  and CLAUDE.md all previously claimed the app makes zero outbound network
+  connections — inaccurate since the opt-in HaveIBeenPwned breach check does
+  make one. Wording now accurately scopes the claim (no *background* network
+  activity; HIBP is the one manual, opt-in exception, k-anonymity only).
+- **`anyhow` bumped 1.0.102 → 1.0.103** (RUSTSEC-2026-0190, unsoundness in
+  `Error::downcast_mut()`). `quick-xml`'s two RUSTSEC-2026-0194/0195 DoS
+  advisories remain open — hard-pinned by `plist` (a transitive dependency of
+  `tauri` used only for macOS bundle metadata at build time); the vulnerable
+  parser is never fed untrusted input by this app. Tracked for resolution
+  when `tauri`/`plist` upstream bumps it; CI's weekly `cargo audit` will
+  catch the fix.
+
+### Changed
+
+- **Settings → About** now reads the version from `package.json` at build
+  time instead of a hand-maintained string (was stuck on a stale `0.2.4`).
+- Full-workspace `cargo clippy -D warnings` (previously CI only checked
+  `core-vault` + `native-host` on Linux, skipping `vaultpass-desktop` for GTK
+  reasons) surfaced one real issue and seven style-only cleanups, all fixed:
+  `Permissions::set_readonly(false)` on the Windows-only branch of
+  `set_writable()` is clippy-flagged for its Unix world-writable semantics;
+  the Windows branch is actually safe (toggles only the legacy
+  `FILE_ATTRIBUTE_READONLY` bit, doesn't touch the NTFS ACL) — annotated and
+  explained rather than silently suppressed. Plus: `map_or(false, ...)` →
+  `is_some_and(...)`, a manual loop → `Iterator::find`, `sort_by` →
+  `sort_by_key(Reverse(...))` (×2), and two needless `Ok(...)?` wraps around
+  already-`Result`-returning expressions.
+
+---
+
 ## [0.2.5] — 2026-06-23
 
 This release closes every finding from three independent security audits and
@@ -229,6 +306,7 @@ Initial public beta. Core vault, browser extension, and CI established.
 
 ---
 
+[0.2.6]: https://github.com/RakinSV/local-security-pass-vault/releases/tag/v0.2.6
 [0.2.5]: https://github.com/RakinSV/local-security-pass-vault/releases/tag/v0.2.5
 [0.2.4]: https://github.com/RakinSV/local-security-pass-vault/releases/tag/v0.2.4
 [0.2.3-beta]: https://github.com/RakinSV/local-security-pass-vault/releases/tag/v0.2.3-beta

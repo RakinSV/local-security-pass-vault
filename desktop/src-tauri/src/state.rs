@@ -3,7 +3,7 @@ use crate::error::AppError;
 use core_vault::Vault;
 use std::path::PathBuf;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     Mutex, MutexGuard,
 };
 use std::time::Instant;
@@ -58,6 +58,14 @@ pub struct AppState {
     pub lock_on_screensaver: AtomicBool,
     /// Timestamp of last user activity — reset by activity_ping and open_vault.
     pub last_activity: Mutex<Instant>,
+    /// Consecutive wrong TOTP codes on the pipe `get_credentials` action, shared
+    /// across ALL pipe connections (not per-connection) — see pipe_server.rs.
+    /// A per-connection counter gave no real protection since closing and
+    /// reopening a named pipe / Unix socket is instant and free for an attacker.
+    pub totp_fail_count: AtomicU32,
+    /// Unix timestamp (seconds) until which pipe TOTP checks are locked out
+    /// after too many consecutive failures. 0 = not locked.
+    pub totp_locked_until: AtomicU64,
 }
 
 impl Default for AppState {
@@ -71,6 +79,8 @@ impl Default for AppState {
             lock_on_minimize: AtomicBool::new(false),
             lock_on_screensaver: AtomicBool::new(true),
             last_activity: Mutex::new(Instant::now()),
+            totp_fail_count: AtomicU32::new(0),
+            totp_locked_until: AtomicU64::new(0),
         }
     }
 }

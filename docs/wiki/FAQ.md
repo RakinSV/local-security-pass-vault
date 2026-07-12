@@ -8,7 +8,7 @@ Frequently asked questions about LSPV.
 
 ### Is LSPV really zero cloud?
 
-Yes. The app makes **zero outbound network connections**. The vault file (`vault.db`) lives only on your local disk. No sync service, no analytics endpoint, no license server, no update check. You can verify this with a network monitor (Wireshark, Little Snitch, Windows Firewall log) — LSPV generates no network traffic.
+Yes. The vault file (`vault.db`) lives only on your local disk — no sync service, no analytics endpoint, no license server, no update check. The app makes **no network connections by default**. The one exception is the HaveIBeenPwned breach check: it's opt-in, fires only when you click "Check breaches" on a specific password, and sends just a 5-character SHA-1 hash prefix (k-anonymity) — never the password itself. You can verify all of this with a network monitor (Wireshark, Little Snitch, Windows Firewall log): LSPV is silent unless you trigger that one check.
 
 ### Does LSPV require an account or email?
 

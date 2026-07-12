@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import pkg from "../../package.json";
 import { ExtensionInstaller } from "../components/ExtensionInstaller";
 import { PasswordField } from "../components/PasswordField";
 import {
@@ -1814,14 +1815,16 @@ function AboutTab() {
           <h2 className="font-bold text-base text-[var(--text)] leading-tight">
             Local Security Pass Vault
           </h2>
-          <div className="text-xs text-[var(--muted)] mt-0.5">Version 0.2.4</div>
+          <div className="text-xs text-[var(--muted)] mt-0.5">Version {pkg.version}</div>
         </div>
       </div>
 
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm
                       text-[var(--muted)] leading-relaxed">
-        Local password manager. No cloud, no telemetry, no network requests.
+        Local password manager. No cloud, no telemetry, no background network activity.
         All data is stored locally and encrypted with libsodium (XChaCha20-Poly1305 + Argon2id).
+        The only network call this app ever makes is the opt-in HIBP breach check on the
+        password detail screen, triggered manually per password.
       </div>
 
       <div className="flex flex-col gap-2">

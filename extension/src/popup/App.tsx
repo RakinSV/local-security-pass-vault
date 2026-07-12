@@ -144,6 +144,8 @@ export default function App() {
         setTotpNeeded(true);
       } else if (msg === "TotpInvalid") {
         setTotpErr("Invalid code — try again.");
+      } else if (msg === "TotpLockedOut") {
+        setTotpErr("Too many failed attempts — locked for 30 seconds.");
       } else {
         setError(msg);
       }

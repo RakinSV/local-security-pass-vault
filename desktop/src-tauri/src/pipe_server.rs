@@ -12,12 +12,26 @@ use crate::{ed25519_key, state::AppState};
 use core_vault::models::ItemPayload;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Manager};
 
 #[cfg(windows)]
 use tokio::net::windows::named_pipe::{PipeMode, ServerOptions};
 
 pub const PIPE_NAME: &str = r"\\.\pipe\vaultpass";
+
+/// Consecutive wrong TOTP codes on `get_credentials` before the shared
+/// lockout kicks in. Shared across all pipe connections via AppState.
+const TOTP_MAX_FAILS: u32 = 5;
+/// Lockout duration once TOTP_MAX_FAILS is reached (seconds).
+const TOTP_LOCKOUT_SECS: u64 = 30;
+
+fn now_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
 
 // ── Windows: owner-only DACL for the named pipe ──────────────────────────────
 //
@@ -262,7 +276,6 @@ async fn accept_one(app: &AppHandle) -> std::io::Result<()> {
     let app = app.clone();
 
     tokio::spawn(async move {
-        let mut totp_fail_count: u8 = 0;
         loop {
             // Read 4-byte length prefix
             let mut len_buf = [0u8; 4];
@@ -279,7 +292,7 @@ async fn accept_one(app: &AppHandle) -> std::io::Result<()> {
                 break;
             }
 
-            let resp = handle(&app, &msg_buf, &mut totp_fail_count).await;
+            let resp = handle(&app, &msg_buf).await;
             let resp_bytes = serde_json::to_vec(&resp).unwrap_or_default();
 
             let resp_len = (resp_bytes.len() as u32).to_le_bytes();
@@ -287,11 +300,6 @@ async fn accept_one(app: &AppHandle) -> std::io::Result<()> {
                 break;
             }
             if stream.write_all(&resp_bytes).await.is_err() {
-                break;
-            }
-
-            // Drop connection after 5 consecutive TOTP failures to prevent brute force.
-            if totp_fail_count >= 5 {
                 break;
             }
         }
@@ -302,26 +310,60 @@ async fn accept_one(app: &AppHandle) -> std::io::Result<()> {
 
 // ── Unix implementation ──────────────────────────────────────────────────────
 
+/// Resolves the Unix socket path. Prefers `$XDG_RUNTIME_DIR` — a per-session
+/// directory created by the OS/login manager with 0700 permissions, so no
+/// other local user can even list it, let alone pre-plant a file at the
+/// socket path before we bind (the TOCTOU/pre-planting window a fixed /tmp
+/// path has, mitigated but not eliminated by the sticky bit on /tmp).
+/// Falls back to a per-UID path in /tmp when XDG_RUNTIME_DIR is unset
+/// (e.g. some macOS sessions, minimal Linux containers).
+///
+/// MUST match the resolution logic in native-host/src/main.rs — that's a
+/// separate binary/process that has to connect to whatever this returns.
+#[cfg(not(windows))]
+fn socket_path() -> std::path::PathBuf {
+    if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") {
+        if !dir.is_empty() {
+            return std::path::PathBuf::from(dir).join("vaultpass.sock");
+        }
+    }
+    match current_uid() {
+        Some(uid) => std::path::PathBuf::from(format!("/tmp/vaultpass-{uid}.sock")),
+        None => std::path::PathBuf::from("/tmp/vaultpass.sock"),
+    }
+}
+
+/// Best-effort current UID without a libc dependency: `$HOME` is always
+/// owned by the current user, so stat-ing it gives us the UID via std alone.
+#[cfg(not(windows))]
+fn current_uid() -> Option<u32> {
+    use std::os::unix::fs::MetadataExt;
+    let home = std::env::var("HOME").ok()?;
+    std::fs::metadata(home).ok().map(|m| m.uid())
+}
+
 #[cfg(not(windows))]
 async fn run_unix(app: AppHandle) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::UnixListener;
 
-    const SOCK_PATH: &str = "/tmp/vaultpass.sock";
-    let _ = std::fs::remove_file(SOCK_PATH);
+    let sock_path = socket_path();
+    let _ = std::fs::remove_file(&sock_path);
 
-    let listener = match UnixListener::bind(SOCK_PATH) {
+    let listener = match UnixListener::bind(&sock_path) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("[pipe] cannot bind {SOCK_PATH}: {e}");
+            eprintln!("[pipe] cannot bind {}: {e}", sock_path.display());
             return;
         }
     };
-    // Restrict socket to owner only — prevents other local users from connecting.
+    // Restrict socket to owner only — defense-in-depth on top of the
+    // directory-level protection XDG_RUNTIME_DIR (0700) already provides.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if let Err(e) = std::fs::set_permissions(SOCK_PATH, std::fs::Permissions::from_mode(0o600))
+        if let Err(e) =
+            std::fs::set_permissions(&sock_path, std::fs::Permissions::from_mode(0o600))
         {
             eprintln!("[pipe] failed to restrict socket permissions: {e}");
         }
@@ -331,7 +373,6 @@ async fn run_unix(app: AppHandle) {
         let Ok((mut stream, _)) = listener.accept().await else { continue };
         let app = app.clone();
         tokio::spawn(async move {
-            let mut totp_fail_count: u8 = 0;
             loop {
                 let mut len_buf = [0u8; 4];
                 if stream.read_exact(&mut len_buf).await.is_err() { break; }
@@ -339,12 +380,11 @@ async fn run_unix(app: AppHandle) {
                 if len == 0 || len > 1024 * 1024 { break; }
                 let mut msg_buf = vec![0u8; len];
                 if stream.read_exact(&mut msg_buf).await.is_err() { break; }
-                let resp = handle(&app, &msg_buf, &mut totp_fail_count).await;
+                let resp = handle(&app, &msg_buf).await;
                 let resp_bytes = serde_json::to_vec(&resp).unwrap_or_default();
                 let resp_len = (resp_bytes.len() as u32).to_le_bytes();
                 if stream.write_all(&resp_len).await.is_err() { break; }
                 if stream.write_all(&resp_bytes).await.is_err() { break; }
-                if totp_fail_count >= 5 { break; }
             }
         });
     }
@@ -352,7 +392,7 @@ async fn run_unix(app: AppHandle) {
 
 // ── Request handler ──────────────────────────────────────────────────────────
 
-async fn handle(app: &AppHandle, raw: &[u8], totp_fail_count: &mut u8) -> PipeResponse {
+async fn handle(app: &AppHandle, raw: &[u8]) -> PipeResponse {
     let req: PipeRequest = match serde_json::from_slice(raw) {
         Ok(r) => r,
         Err(e) => {
@@ -383,7 +423,14 @@ async fn handle(app: &AppHandle, raw: &[u8], totp_fail_count: &mut u8) -> PipeRe
 
     match req.action.as_str() {
         "status" => {
-            let vault_guard = state.vault.lock().unwrap_or_else(|e| e.into_inner());
+            // Use lock_vault_for_use (not raw vault.lock) so that on Windows the
+            // DPAPI-protected keys are decrypted before we touch the vault.  A raw
+            // lock would leave keys CryptProtectMemory-encrypted between Tauri
+            // commands, making every decrypt in the extension path fail.
+            let vault_guard = match state.lock_vault_for_use() {
+                Ok(g) => g,
+                Err(_) => return PipeResponse::err(&id, "InternalError"),
+            };
             let is_locked = vault_guard.is_none();
             let has_2fa = vault_guard.as_ref().map(|v| v.has_2fa()).unwrap_or(false);
             let item_count: usize = if let Some(v) = vault_guard.as_ref() {
@@ -420,7 +467,11 @@ async fn handle(app: &AppHandle, raw: &[u8], totp_fail_count: &mut u8) -> PipeRe
                 .unwrap_or("")
                 .to_owned();
 
-            let vault_guard = state.vault.lock().unwrap_or_else(|e| e.into_inner());
+            // lock_vault_for_use unprotects DPAPI keys on Windows (see status arm).
+            let vault_guard = match state.lock_vault_for_use() {
+                Ok(g) => g,
+                Err(_) => return PipeResponse::err(&id, "InternalError"),
+            };
             let vault = match vault_guard.as_ref() {
                 Some(v) => v,
                 None => return PipeResponse::err(&id, "VaultLocked"),
@@ -450,7 +501,7 @@ async fn handle(app: &AppHandle, raw: &[u8], totp_fail_count: &mut u8) -> PipeRe
 
                 summaries.push(serde_json::json!({
                     "id": summary.id.to_string(),
-                    "itemType": format!("{:?}", summary.item_type).to_lowercase(),
+                    "itemType": summary.item_type.as_str(),
                     "title": summary.title,
                     "url": url,
                     "username": username,
@@ -475,14 +526,28 @@ async fn handle(app: &AppHandle, raw: &[u8], totp_fail_count: &mut u8) -> PipeRe
                 Err(_) => return PipeResponse::err(&id, "invalid item id"),
             };
 
-            let vault_guard = state.vault.lock().unwrap_or_else(|e| e.into_inner());
+            // lock_vault_for_use unprotects DPAPI keys on Windows (see status arm).
+            let vault_guard = match state.lock_vault_for_use() {
+                Ok(g) => g,
+                Err(_) => return PipeResponse::err(&id, "InternalError"),
+            };
             let vault = match vault_guard.as_ref() {
                 Some(v) => v,
                 None => return PipeResponse::err(&id, "VaultLocked"),
             };
 
             // If vault has 2FA, require a valid TOTP code with every credential request.
+            // The fail counter and lockout live in AppState (shared across ALL pipe
+            // connections), not a per-connection local — closing and reopening the
+            // pipe is instant and free for an attacker, so a per-connection counter
+            // gave no real rate limiting.
             if vault.has_2fa() {
+                let now = now_unix();
+                let locked_until = state.totp_locked_until.load(Ordering::SeqCst);
+                if locked_until > now {
+                    drop(vault_guard);
+                    return PipeResponse::err(&id, "TotpLockedOut");
+                }
                 match req.totp_code.as_deref() {
                     None | Some("") => {
                         drop(vault_guard);
@@ -490,11 +555,17 @@ async fn handle(app: &AppHandle, raw: &[u8], totp_fail_count: &mut u8) -> PipeRe
                     }
                     Some(code) => {
                         if vault.verify_2fa_code(code).is_err() {
-                            *totp_fail_count += 1;
+                            let fails = state.totp_fail_count.fetch_add(1, Ordering::SeqCst) + 1;
+                            if fails >= TOTP_MAX_FAILS {
+                                state
+                                    .totp_locked_until
+                                    .store(now + TOTP_LOCKOUT_SECS, Ordering::SeqCst);
+                                state.totp_fail_count.store(0, Ordering::SeqCst);
+                            }
                             drop(vault_guard);
                             return PipeResponse::err(&id, "TotpInvalid");
                         }
-                        *totp_fail_count = 0;
+                        state.totp_fail_count.store(0, Ordering::SeqCst);
                     }
                 }
             }

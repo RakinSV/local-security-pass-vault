@@ -47,7 +47,14 @@ fn subtitle_for(payload: &ItemPayload) -> Option<String> {
             }
         }
         ItemPayload::Card { cardholder, number, .. } => {
-            let last4 = if number.len() >= 4 { &number[number.len() - 4..] } else { number.as_str() };
+            // Char-based (not byte) slicing avoids a panic if `number` contains
+            // multi-byte UTF-8 that doesn't land on a byte boundary at len-4.
+            let chars: Vec<char> = number.chars().collect();
+            let last4: String = if chars.len() >= 4 {
+                chars[chars.len() - 4..].iter().collect()
+            } else {
+                number.clone()
+            };
             if cardholder.is_empty() {
                 Some(format!("вЂўвЂўвЂўвЂў {last4}"))
             } else {
@@ -72,7 +79,9 @@ fn subtitle_for(payload: &ItemPayload) -> Option<String> {
         ItemPayload::SshKey { public_key, .. } => {
             public_key.as_ref().and_then(|k| {
                 let comment = k.split_whitespace().nth(2)?;
-                Some(comment[..comment.len().min(30)].to_string())
+                // Char-based truncation avoids a panic if the comment contains
+                // multi-byte UTF-8 that doesn't land on a byte-30 boundary.
+                Some(comment.chars().take(30).collect::<String>())
             })
         }
         ItemPayload::Note { .. } => None,
@@ -576,7 +585,7 @@ pub async fn list_auto_backups(app: tauri::AppHandle) -> Result<Vec<AutoBackupEn
         Err(_) => vec![],
     };
 
-    entries.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    entries.sort_by_key(|e| std::cmp::Reverse(e.created_at));
     Ok(entries)
 }
 
@@ -921,9 +930,9 @@ pub async fn decode_qr_from_clipboard() -> Result<QrResult, AppError> {
 #[tauri::command]
 pub async fn detect_browsers_for_extension(
 ) -> Result<Vec<crate::ext_installer::DetectedBrowser>, AppError> {
-    Ok(tokio::task::spawn_blocking(crate::ext_installer::detect_browsers)
+    tokio::task::spawn_blocking(crate::ext_installer::detect_browsers)
         .await
-        .map_err(|e| AppError::Other(format!("detect task panicked: {e}")))?)
+        .map_err(|e| AppError::Other(format!("detect task panicked: {e}")))
 }
 
 /// Installs the LSPV browser extension to the requested browsers / Firefox profiles.
@@ -931,11 +940,11 @@ pub async fn detect_browsers_for_extension(
 pub async fn install_extension_to_browsers(
     requests: Vec<crate::ext_installer::InstallRequest>,
 ) -> Result<Vec<crate::ext_installer::InstallResult>, AppError> {
-    Ok(tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         crate::ext_installer::install_extension(&requests)
     })
     .await
-    .map_err(|e| AppError::Other(format!("install task panicked: {e}")))?)
+    .map_err(|e| AppError::Other(format!("install task panicked: {e}")))
 }
 
 // в”Ђв”Ђ Keychain vault status в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ

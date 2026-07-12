@@ -64,16 +64,24 @@ async function storeSigningKeyIfNew(pkHex: string): Promise<void> {
  * Throws if verification fails — caller should treat the response as tainted.
  */
 async function verifyResponseSignature(response: NativeResponse): Promise<void> {
-  if (!response.signature) return;
-
   const stored = await chrome.storage.local.get(SIGN_PK_STORAGE_KEY);
   const pkHex = stored[SIGN_PK_STORAGE_KEY] as string | undefined;
-  // TOFU grace period: on first run the key hasn't been stored yet, so we accept
-  // the unsigned response and let storeSigningKeyIfNew() pin it below.  After the
-  // first successful response the key is pinned and all future responses must be
-  // signed — an attacker who does not control the local machine cannot intercept
-  // the first response without also controlling the pipe or native host binary.
+
+  // TOFU grace period: on first run the key hasn't been pinned yet, so we cannot
+  // verify — accept and let storeSigningKeyIfNew() pin it. An attacker who does
+  // not control the local machine cannot intercept this first response.
   if (!pkHex) return;
+
+  // Key is pinned. A data-bearing (success) response MUST carry a signature.
+  // A missing signature here means a pipe-squatter stripped it to forge
+  // credentials — reject. Unsigned error responses are allowed: the desktop's
+  // err() path is unsigned by design and carries nothing sensitive.
+  if (!response.signature) {
+    if (response.success) {
+      throw new Error("unsigned data response rejected (possible pipe squatting)");
+    }
+    return;
+  }
 
   try {
     const cryptoKey = await crypto.subtle.importKey(

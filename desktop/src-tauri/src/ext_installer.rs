@@ -70,7 +70,7 @@ pub fn detect_browsers() -> Vec<DetectedBrowser> {
 }
 
 fn detect_chromium(id: &str, name: &str, data_dir: Option<PathBuf>) -> DetectedBrowser {
-    let installed = data_dir.as_deref().map_or(false, |d| d.exists());
+    let installed = data_dir.as_deref().is_some_and(|d| d.exists());
     let profiles = if installed {
         chromium_profiles(data_dir.as_deref().expect("checked above"))
     } else {
@@ -87,7 +87,7 @@ fn detect_chromium(id: &str, name: &str, data_dir: Option<PathBuf>) -> DetectedB
 
 fn detect_firefox() -> DetectedBrowser {
     let ff_dir = firefox_dir();
-    let installed = ff_dir.as_deref().map_or(false, |d| d.exists());
+    let installed = ff_dir.as_deref().is_some_and(|d| d.exists());
     let profiles = if installed {
         firefox_profiles(ff_dir.as_deref().expect("checked above"))
     } else {
@@ -277,12 +277,9 @@ fn find_ext_file(filename: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
     // Check next to exe, then in resources/ subdirectory
-    for candidate in [dir.join(filename), dir.join("resources").join(filename)] {
-        if candidate.exists() {
-            return Some(candidate);
-        }
-    }
-    None
+    [dir.join(filename), dir.join("resources").join(filename)]
+        .into_iter()
+        .find(|candidate| candidate.exists())
 }
 
 pub fn install_extension(requests: &[InstallRequest]) -> Vec<InstallResult> {

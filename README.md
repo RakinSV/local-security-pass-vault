@@ -55,14 +55,14 @@ Your vault never leaves your machine. No subscriptions, no accounts, no cloud, n
 
 Cloud password managers have a structural problem: they hold your passwords. LastPass was breached in 2022. 1Password, Bitwarden — all viable targets because they centralize what attackers want most.
 
-LSPV takes the opposite approach. The vault never leaves your disk. There is no server to breach. The app makes zero outbound network connections. Your master password runs through Argon2id (256 MB RAM, 4 iterations) so fast-as-GPU brute force attacks are economically infeasible.
+LSPV takes the opposite approach. The vault never leaves your disk. There is no server to breach. The app makes no network connections by default — the only exception is an opt-in HaveIBeenPwned breach check you trigger manually per password (k-anonymity: only a 5-character hash prefix is sent, never the password). Your master password runs through Argon2id (256 MB RAM, 4 iterations) so fast-as-GPU brute force attacks are economically infeasible.
 
 ---
 
 ## Features
 
 ### Core Vault
-- **Zero cloud, zero telemetry** — no network socket ever opens from the desktop app
+- **Zero cloud, zero telemetry** — no background network activity, no analytics, no update pinging; the desktop app opens a socket only for the manual, opt-in HIBP breach check (see Security & Password Management below)
 - **Offline-first** — works permanently without internet
 - **Multi-vault** — separate encrypted databases for work / personal / family
 - **6 item types** — Login · Card · Note · Identity · SSH Key · Server
@@ -145,7 +145,7 @@ LSPV takes the opposite approach. The vault never leaves your disk. There is no 
 
 ### Windows
 
-1. Download `Local Security Pass Vault_0.2.5_x64-setup.exe` from [Releases](https://github.com/RakinSV/local-security-pass-vault/releases)
+1. Download `Local Security Pass Vault_0.2.6_x64-setup.exe` from [Releases](https://github.com/RakinSV/local-security-pass-vault/releases)
 2. Run the installer — no admin rights required (per-user NSIS install)
 3. Launch **Local Security Pass Vault** from the Start menu
 4. Click **+ New Vault** and set a strong master password

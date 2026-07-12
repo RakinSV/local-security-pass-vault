@@ -78,7 +78,7 @@ pub fn upsert(data_dir: &Path, profile_id: &str, email: Option<&str>, browser_ty
 /// Return all profiles sorted newest-first.
 pub fn list(data_dir: &Path) -> Vec<Profile> {
     let mut v: Vec<Profile> = load(data_dir).into_values().collect();
-    v.sort_by(|a, b| b.last_seen_ms.cmp(&a.last_seen_ms));
+    v.sort_by_key(|p| std::cmp::Reverse(p.last_seen_ms));
     v
 }
 

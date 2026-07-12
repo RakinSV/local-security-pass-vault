@@ -102,6 +102,14 @@ pub fn set_writable(path: &Path) -> Result<()> {
         if let Ok(meta) = std::fs::metadata(path) {
             let mut perms = meta.permissions();
             if perms.readonly() {
+                // clippy::permissions_set_readonly_false warns that this call makes
+                // the file world-writable — true on Unix (adds rw for group/other),
+                // but this branch only compiles on Windows, where set_readonly()
+                // merely toggles the legacy FILE_ATTRIBUTE_READONLY DOS attribute
+                // and never touches the NTFS ACL that actually governs multi-user
+                // write access. Safe here; the #[cfg(unix)] branch above already
+                // uses explicit owner-only from_mode(0o600) for the real risk case.
+                #[allow(clippy::permissions_set_readonly_false)]
                 perms.set_readonly(false);
                 std::fs::set_permissions(path, perms)?;
             }

@@ -14,8 +14,30 @@ use std::io::{self, Read, Write};
 #[cfg(windows)]
 const PIPE_PATH: &str = r"\\.\pipe\vaultpass";
 
+/// Resolves the Unix socket path. MUST match the resolution logic in
+/// desktop/src-tauri/src/pipe_server.rs socket_path() — this binary is a
+/// separate process that has to connect to whatever the desktop app chose.
 #[cfg(not(windows))]
-const PIPE_PATH: &str = "/tmp/vaultpass.sock";
+fn socket_path() -> std::path::PathBuf {
+    if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") {
+        if !dir.is_empty() {
+            return std::path::PathBuf::from(dir).join("vaultpass.sock");
+        }
+    }
+    match current_uid() {
+        Some(uid) => std::path::PathBuf::from(format!("/tmp/vaultpass-{uid}.sock")),
+        None => std::path::PathBuf::from("/tmp/vaultpass.sock"),
+    }
+}
+
+/// Best-effort current UID without a libc dependency: `$HOME` is always
+/// owned by the current user, so stat-ing it gives us the UID via std alone.
+#[cfg(not(windows))]
+fn current_uid() -> Option<u32> {
+    use std::os::unix::fs::MetadataExt;
+    let home = std::env::var("HOME").ok()?;
+    std::fs::metadata(home).ok().map(|m| m.uid())
+}
 
 fn main() {
     if let Err(e) = run() {
@@ -93,9 +115,10 @@ fn open_pipe() -> io::Result<std::fs::File> {
 fn open_pipe() -> io::Result<std::fs::File> {
     use std::os::unix::io::{FromRawFd, IntoRawFd};
     use std::os::unix::net::UnixStream;
+    let path = socket_path();
     let mut last_err = io::Error::new(io::ErrorKind::ConnectionRefused, "socket not ready");
     for _ in 0..CONNECT_RETRIES {
-        match UnixStream::connect(PIPE_PATH) {
+        match UnixStream::connect(&path) {
             Ok(s) => {
                 // Convert UnixStream → File via raw fd (same kernel fd, different Rust wrapper)
                 // Safety: into_raw_fd() transfers ownership; fd remains valid.
@@ -109,6 +132,9 @@ fn open_pipe() -> io::Result<std::fs::File> {
     }
     Err(io::Error::new(
         io::ErrorKind::ConnectionRefused,
-        format!("Cannot connect to {PIPE_PATH}: {last_err} — is VaultPass desktop running?"),
+        format!(
+            "Cannot connect to {}: {last_err} — is VaultPass desktop running?",
+            path.display()
+        ),
     ))
 }

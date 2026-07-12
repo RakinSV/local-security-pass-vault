@@ -89,8 +89,9 @@ async function handlePopupMessage(msg: ExtensionMessage): Promise<unknown> {
     case "GET_CREDENTIALS": {
       const r = await sendNative("get_credentials", { itemId: msg.itemId }, msg.totpCode);
       if (!r.success) {
-        if (r.error === "TotpRequired") throw new Error("TotpRequired");
-        if (r.error === "TotpInvalid")  throw new Error("TotpInvalid");
+        if (r.error === "TotpRequired")   throw new Error("TotpRequired");
+        if (r.error === "TotpInvalid")    throw new Error("TotpInvalid");
+        if (r.error === "TotpLockedOut")  throw new Error("TotpLockedOut");
         throw new Error(r.error ?? "native error");
       }
       return r.data;
