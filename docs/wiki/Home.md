@@ -1,6 +1,6 @@
 ﻿# LSPV Wiki
 
-**Local Security Pass Vault** вЂ” open-source, offline-first password manager.  
+**Local Security Pass Vault** вЂ” source-available, offline-first password manager.  
 Zero cloud. Zero telemetry. 8 layers of protection between your data and an attacker.
 
 ---

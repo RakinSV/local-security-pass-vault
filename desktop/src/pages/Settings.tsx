@@ -1889,7 +1889,7 @@ function AboutTab() {
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-col gap-3">
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             If LSPV saves you time or keeps your data safe, consider a Bitcoin donation —
-            it helps keep the project alive and open-source.
+            it helps keep the project alive and independent.
           </p>
           <button
             onClick={copyBtc}

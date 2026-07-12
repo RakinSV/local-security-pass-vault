@@ -19,12 +19,12 @@
 
 [![Build](https://img.shields.io/github/actions/workflow/status/RakinSV/local-security-pass-vault/security.yml?branch=main&label=CI&style=flat-square)](https://github.com/RakinSV/local-security-pass-vault/actions/workflows/security.yml)
 [![Release](https://img.shields.io/github/v/release/RakinSV/local-security-pass-vault?include_prereleases&style=flat-square&label=release)](https://github.com/RakinSV/local-security-pass-vault/releases)
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg?style=flat-square)](LICENSE)
+[![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue.svg?style=flat-square)](LICENSE)
 [![Crypto: Argon2id + XChaCha20](https://img.shields.io/badge/crypto-Argon2id_%2B_XChaCha20--Poly1305-brightgreen?style=flat-square)](docs/adr/)
 [![Platform](https://img.shields.io/badge/platform-Windows_%7C_Linux_%7C_macOS-lightgrey?style=flat-square)](https://github.com/RakinSV/local-security-pass-vault/releases)
 [![cargo audit](https://img.shields.io/badge/cargo_audit-passing-success?style=flat-square)](https://github.com/RakinSV/local-security-pass-vault/actions)
 
-**An open-source, offline-first password manager built in Rust.**  
+**A source-available, offline-first password manager built in Rust.**  
 Your vault never leaves your machine. No subscriptions, no accounts, no cloud, no tracking.
 
 </div>
@@ -120,7 +120,7 @@ LSPV takes the opposite approach. The vault never leaves your disk. There is no 
 | Zero telemetry | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
 | Works offline forever | ✅ | Limited | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
 | Free forever | ✅ | Free tier | $3/mo | $3/mo | ✅ | $4.99/mo | $2.99/mo | $2.92/mo |
-| Fully open source | ✅ | Partial | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| Source available | BSL → GPL | Partial | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
 | No account required | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
 | Argon2id KDF | ✅ | ✅ | ❌ | ❌ | Plugin | ❌ | ✅ | ❌ |
 | XChaCha20 encryption | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
@@ -432,12 +432,13 @@ PRs welcome. Hard rules:
 3. **Tests** — crypto changes require official test vectors (RFC 9106 for Argon2id, libsodium suite for XChaCha20)
 4. **No telemetry** — any PR adding outbound network calls will be closed immediately
 5. Run `cargo audit` before opening a PR
+6. **Licensing** — by submitting a PR, you agree your contribution is licensed under the same terms as the file you're changing ([LICENSE](LICENSE) for anything touched after v0.2.6, [LICENSE-MIT](LICENSE-MIT) for anything that predates it). This keeps the license consistent across the codebase — ask first if that's a problem for you.
 
 ---
 
 ## Support the Project
 
-LSPV is built in spare time, with no funding, no company, and no plan to monetize it. If it's useful to you, consider donating — it helps cover time and infrastructure.
+LSPV is built in spare time, with no funding and no company behind it. If it's useful to you, consider donating — it helps cover time and infrastructure (a code-signing certificate to remove the Windows "unknown publisher" warning is the current top priority).
 
 **Bitcoin:**
 ```
@@ -450,9 +451,11 @@ No pressure. A GitHub star costs nothing and also helps.
 
 ## License
 
-GPL-3.0 — see [LICENSE](LICENSE).
+**v0.2.6 and earlier:** MIT — see [LICENSE-MIT](LICENSE-MIT). That grant is permanent and can't be revoked, no matter what happens to later versions.
 
-The GPL ensures this stays free and open. If you modify and distribute LSPV, your changes must be open source too.
+**Everything after v0.2.6:** [Business Source License 1.1](LICENSE) — source-available, not OSI-approved "open source." You can read, self-host, modify, audit, and run LSPV for free, including inside a business. What's restricted is repackaging or selling it (or a close derivative) as a competing password-management product or service. Every release converts automatically to GPL-3.0-or-later on its own Change Date (4 years out), so nothing stays closed forever — it's a runway, not a lock.
+
+Why the change: the older releases are fully open and always will be. Going forward, this keeps the source readable — which matters when a tool holds your master password — while leaving room to actually fund development without a same-day free clone undercutting that from the start.
 
 ---
 

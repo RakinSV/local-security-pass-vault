@@ -5,7 +5,7 @@ members = ["core-vault", "desktop/src-tauri", "native-host"]
 [workspace.package]
 version = "0.2.6"
 edition = "2021"
-license = "GPL-3.0-or-later"
+license = "BUSL-1.1"
 rust-version = "1.96"
 
 [profile.release]

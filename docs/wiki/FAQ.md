@@ -16,7 +16,7 @@ No. There are no accounts, no registration, no email, no subscription. You insta
 
 ### Is it free forever?
 
-Yes. LSPV is GPL-3.0 open source with no paid tier. The only way to support the project is with a Bitcoin donation.
+Yes, the app itself is and always will be free — there's no paid tier, no subscription, no feature paywall. Releases through v0.2.6 are MIT-licensed (fully open source, permanently). Later releases are source-available under the Business Source License (you can read, self-host, and use them freely — commercial resale is what's restricted), converting automatically to GPL on a rolling schedule. See [License](https://github.com/RakinSV/local-security-pass-vault/blob/main/LICENSE) for specifics. The best way to support the project is a Bitcoin donation.
 
 ### What platforms does LSPV support?
 

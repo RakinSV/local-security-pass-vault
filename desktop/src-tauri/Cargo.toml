@@ -1,6 +1,7 @@
 [package]
 name = "vaultpass-desktop"
 version.workspace = true
+license.workspace = true
 edition = "2021"
 
 # The _lib suffix avoids a name collision between the binary and lib on Windows.

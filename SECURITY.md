@@ -53,7 +53,7 @@ Include:
 
 ## Bug Bounty
 
-This is a personal open-source project. There is no monetary bug bounty, but credited security researchers will be acknowledged in the release notes and `SECURITY.md`.
+This is a personal, source-available project. There is no monetary bug bounty, but credited security researchers will be acknowledged in the release notes and `SECURITY.md`.
 
 ## Security Architecture
 
